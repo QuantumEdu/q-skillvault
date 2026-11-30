@@ -62,13 +62,24 @@ func RemapRouteTargets(body string, workflows, skills map[string]string) string 
 		document.Content[0].Kind != yaml.MappingNode {
 		return body
 	}
+	// Resolve the original destinations before changing any nodes that other
+	// scenarios may inherit. A mapped identifier can itself be a source key.
+	type routeTarget struct {
+		node   *yaml.Node
+		target RouteTarget
+	}
+	var targets []routeTarget
+	for _, node := range routeNodes(document.Content[0]) {
+		var target RouteTarget
+		if node.Decode(&target) == nil {
+			targets = append(targets, routeTarget{node: node, target: target})
+		}
+	}
+
 	changed := false
 	detachedAnchors := make(map[*yaml.Node]bool)
-	for _, route := range routeNodes(document.Content[0]) {
-		var target RouteTarget
-		if route.Decode(&target) != nil {
-			continue
-		}
+	for _, item := range targets {
+		route, target := item.node, item.target
 		for _, field := range []struct{ key, previous, replacement string }{
 			{"workflow", target.Workflow, workflows[target.Workflow]},
 			{"skill", target.Skill, skills[target.Skill]},
