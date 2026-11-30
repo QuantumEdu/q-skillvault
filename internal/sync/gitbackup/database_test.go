@@ -44,14 +44,22 @@ training:
   skill: training-guide
   owner: learning
 annual:
-  workflow: 2026
+  workflow: &annual-year 2026
+training-year:
+  skill: *annual-year
 forwarding: &shared
   <<: {workflow: 2026, owner: operations}
 delegation: *shared
 templates:
   destination: &year 2026
+  key: &target-key workflow
+  extra: &inherited-scenarios
+    inventory:
+      workflow: 2026
 archiving:
-  workflow: *year');`)
+  ? *target-key
+  : *year
+<<: *inherited-scenarios');`)
 	if _, err := mergeWithRemote(ctx, localPath, remotePath, false); err != nil {
 		t.Fatal(err)
 	}
@@ -59,9 +67,13 @@ archiving:
 	store := db.NewStore(local)
 	service := app.NewEntryService(store.Entries, store.Projects, store.Artifacts)
 	service.SetWorkflowStore(store.Workflows)
+	skill, err := service.RouteScenario(ctx, "training-year")
+	if err != nil || skill == nil || skill.Type != app.RouteTypeSkill || skill.Target != "2026" {
+		t.Fatalf("shared anchor changed the skill destination: %+v (%v)", skill, err)
+	}
 	for scenario, workflowID := range map[string]string{
 		"recruitment": "remote-flow", "annual": "remote-year", "forwarding": "remote-year",
-		"delegation": "remote-year", "archiving": "remote-year",
+		"delegation": "remote-year", "archiving": "remote-year", "inventory": "remote-year",
 	} {
 		result, err := service.RouteScenario(ctx, scenario)
 		if err != nil {

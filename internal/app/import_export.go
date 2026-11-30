@@ -63,9 +63,8 @@ func RemapRouteTargets(body string, workflows, skills map[string]string) string 
 		return body
 	}
 	changed := false
-	routes := document.Content[0].Content
-	for i := 1; i < len(routes); i += 2 {
-		route := routes[i]
+	detachedAnchors := make(map[*yaml.Node]bool)
+	for _, route := range routeNodes(document.Content[0]) {
 		var target RouteTarget
 		if route.Decode(&target) != nil {
 			continue
@@ -84,11 +83,12 @@ func RemapRouteTargets(body string, workflows, skills map[string]string) string 
 				route.Kind, route.Tag, route.Value, route.Alias = yaml.MappingNode, "!!map", "", nil
 				route.Content = []*yaml.Node{{Kind: yaml.ScalarNode, Tag: "!!merge", Value: "<<"}, alias}
 			}
-			setRouteField(route, field.key, field.replacement)
+			setRouteField(route, field.key, field.replacement, detachedAnchors)
 			changed = true
 		}
 	}
 	if changed {
+		restoreScalarAnchors(&document, detachedAnchors)
 		if remapped, err := yaml.Marshal(&document); err == nil {
 			return string(remapped)
 		}
@@ -96,12 +96,50 @@ func RemapRouteTargets(body string, workflows, skills map[string]string) string 
 	return body
 }
 
-func setRouteField(route *yaml.Node, key, replacement string) {
+// A top-level merge can supply scenarios in addition to the explicit keys.
+func routeNodes(root *yaml.Node) []*yaml.Node {
+	var routes []*yaml.Node
+	seen := make(map[*yaml.Node]bool)
+	var visit func(*yaml.Node)
+	visit = func(node *yaml.Node) {
+		if node == nil || seen[node] {
+			return
+		}
+		seen[node] = true
+		switch node.Kind {
+		case yaml.AliasNode:
+			visit(node.Alias)
+		case yaml.SequenceNode:
+			for _, child := range node.Content {
+				visit(child)
+			}
+		case yaml.MappingNode:
+			for i := 0; i+1 < len(node.Content); i += 2 {
+				key, value := node.Content[i], node.Content[i+1]
+				if key.ShortTag() == "!!merge" {
+					visit(value)
+				} else {
+					routes = append(routes, value)
+				}
+			}
+		}
+	}
+	visit(root)
+	return routes
+}
+
+func setRouteField(route *yaml.Node, key, replacement string, detachedAnchors map[*yaml.Node]bool) {
 	for i := 0; i+1 < len(route.Content); i += 2 {
-		if route.Content[i].Value == key {
+		var name string
+		if route.Content[i].Decode(&name) == nil && name == key {
 			value := route.Content[i+1]
-			value.Kind, value.Tag, value.Value = yaml.ScalarNode, "!!str", replacement
-			value.Alias, value.Content = nil, nil
+			updated := *value
+			updated.Kind, updated.Tag, updated.Value = yaml.ScalarNode, "!!str", replacement
+			updated.Anchor, updated.Alias, updated.Content = "", nil, nil
+			if value.Anchor != "" {
+				detachedAnchors[value] = true
+			}
+			route.Content[i+1] = &updated
 			return
 		}
 	}
@@ -109,6 +147,23 @@ func setRouteField(route *yaml.Node, key, replacement string) {
 	route.Content = append(route.Content,
 		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
 		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: replacement})
+}
+
+// Define the original value at its first surviving alias if a route field
+// replaced its anchor. Aliases elsewhere keep resolving to the old scalar.
+func restoreScalarAnchors(node *yaml.Node, detached map[*yaml.Node]bool) {
+	if len(detached) == 0 {
+		return
+	}
+	if node.Kind == yaml.AliasNode && detached[node.Alias] {
+		original := node.Alias
+		node.Kind, node.Tag, node.Value, node.Style = original.Kind, original.Tag, original.Value, original.Style
+		node.Anchor, node.Alias, node.Content = original.Anchor, nil, original.Content
+		delete(detached, original)
+	}
+	for _, child := range node.Content {
+		restoreScalarAnchors(child, detached)
+	}
 }
 
 func NewVaultImportService(
