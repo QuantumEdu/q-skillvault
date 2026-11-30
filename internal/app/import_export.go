@@ -54,6 +54,31 @@ func NewVaultExportService(
 	}
 }
 
+// RemapRouteTargets updates references in a routing entry after importing its
+// targets. Leave unchanged and invalid YAML as it was.
+func RemapRouteTargets(body string, workflows, skills map[string]string) string {
+	var routes map[string]RouteTarget
+	if yaml.Unmarshal([]byte(body), &routes) != nil {
+		return body
+	}
+	changed := false
+	for scenario, target := range routes {
+		if mapped := workflows[target.Workflow]; mapped != "" && mapped != target.Workflow {
+			target.Workflow, changed = mapped, true
+		}
+		if mapped := skills[target.Skill]; mapped != "" && mapped != target.Skill {
+			target.Skill, changed = mapped, true
+		}
+		routes[scenario] = target
+	}
+	if changed {
+		if remapped, err := yaml.Marshal(routes); err == nil {
+			return string(remapped)
+		}
+	}
+	return body
+}
+
 func NewVaultImportService(
 	store db.ImportExportStore,
 	entryStore db.EntryStore,
@@ -355,24 +380,7 @@ func applyPrefix(prefix string, data *domain.VaultData) {
 		entry.Slug = prefix + entry.Slug
 		entry.ID = prefix + entry.ID
 		if entry.Type == domain.EntryTypeRouting {
-			var routes map[string]RouteTarget
-			if yaml.Unmarshal([]byte(entry.BodyOptional), &routes) == nil {
-				changed := false
-				for scenario, target := range routes {
-					if mapped := workflowRefs[target.Workflow]; mapped != "" {
-						target.Workflow, changed = mapped, true
-					}
-					if mapped := entryRefs[target.Skill]; mapped != "" {
-						target.Skill, changed = mapped, true
-					}
-					routes[scenario] = target
-				}
-				if changed {
-					if body, err := yaml.Marshal(routes); err == nil {
-						entry.BodyOptional = string(body)
-					}
-				}
-			}
+			entry.BodyOptional = RemapRouteTargets(entry.BodyOptional, workflowRefs, entryRefs)
 		}
 		if data.Entries[i].ProjectID != nil {
 			newPID := prefix + *data.Entries[i].ProjectID

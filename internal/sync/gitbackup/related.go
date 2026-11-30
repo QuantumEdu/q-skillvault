@@ -5,9 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/quantum-6/skillvault/internal/app"
 )
 
 func mergeRelated(ctx context.Context, tx *sql.Tx) error {
+	if err := remapRoutingEntries(ctx, tx); err != nil {
+		return err
+	}
 	// Series positions and history versions are numbered independently on
 	// each machine. Keep free positions and append colliding incoming rows.
 	for _, query := range []string{
@@ -53,6 +58,57 @@ func mergeRelated(ctx context.Context, tx *sql.Tx) error {
 	for _, table := range []string{"runs", "run_steps"} {
 		if err := mergeRuns(ctx, tx, table); err != nil {
 			return fmt.Errorf("merge %s: %w", table, err)
+		}
+	}
+	return nil
+}
+
+func remapRoutingEntries(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT r.slug, r.id
+		FROM incoming.workflows r JOIN main.workflows l ON l.id = r.id
+		WHERE r.slug != '' AND r.slug IS NOT l.slug
+			AND NOT EXISTS (SELECT 1 FROM incoming.workflows w WHERE w.id = r.slug)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	workflows := map[string]string{}
+	for rows.Next() {
+		var slug, id string
+		if err := rows.Scan(&slug, &id); err != nil {
+			return err
+		}
+		workflows[slug] = id
+	}
+	if err := rows.Err(); err != nil || len(workflows) == 0 {
+		return err
+	}
+	routes, err := tx.QueryContext(ctx, `SELECT e.id, e.body_optional FROM main.entries e
+		JOIN incoming_winners w ON w.table_name = 'entries' AND w.id = e.id
+		WHERE e.type = 'routing' AND e.body_optional != ''`)
+	if err != nil {
+		return err
+	}
+	defer routes.Close()
+	updates := map[string]string{}
+	for routes.Next() {
+		var id, body string
+		if err := routes.Scan(&id, &body); err != nil {
+			return err
+		}
+		if remapped := app.RemapRouteTargets(body, workflows, nil); remapped != body {
+			updates[id] = remapped
+		}
+	}
+	if err := routes.Err(); err != nil {
+		return err
+	}
+	for id, body := range updates {
+		if _, err := tx.ExecContext(ctx, "UPDATE main.entries SET body_optional = ? WHERE id = ?", body, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM main.entry_embeddings WHERE entry_id = ?", id); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/quantum-6/skillvault/internal/app"
 	"github.com/quantum-6/skillvault/internal/db"
 )
 
@@ -23,6 +24,33 @@ func openTestVault(t *testing.T, path string) *sql.DB {
 		t.Fatal(err)
 	}
 	return conn
+}
+
+func TestMergedRouteResolvesWorkflowAfterSlugCollision(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	localPath, remotePath := filepath.Join(dir, "local.db"), filepath.Join(dir, "remote.db")
+	local, remote := openTestVault(t, localPath), openTestVault(t, remotePath)
+	execTestSQL(t, local, `INSERT INTO workflows (id,name,slug) VALUES ('local-flow','Local','onboarding')`)
+	execTestSQL(t, remote, `
+		INSERT INTO workflows (id,name,slug) VALUES ('remote-flow','Remote','onboarding');
+		INSERT INTO entries (id,title,slug,type,summary,body_optional)
+		VALUES ('route','Recruitment','recruitment','routing','Recruitment route','recruitment:
+  workflow: onboarding');`)
+	if _, err := mergeWithRemote(ctx, localPath, remotePath, false); err != nil {
+		t.Fatal(err)
+	}
+	local.SetMaxOpenConns(0)
+	store := db.NewStore(local)
+	service := app.NewEntryService(store.Entries, store.Projects, store.Artifacts)
+	service.SetWorkflowStore(store.Workflows)
+	result, err := service.RouteScenario(ctx, "recruitment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Workflow == nil || result.Workflow.ID != "remote-flow" {
+		t.Fatalf("route resolved to %+v", result)
+	}
 }
 
 func execTestSQL(t *testing.T, conn *sql.DB, query string) {
