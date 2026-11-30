@@ -54,6 +54,129 @@ func NewVaultExportService(
 	}
 }
 
+// RemapRouteTargets updates references in a routing entry after importing its
+// targets. Leave unchanged and invalid YAML as it was.
+func RemapRouteTargets(body string, workflows, skills map[string]string) string {
+	var document yaml.Node
+	if yaml.Unmarshal([]byte(body), &document) != nil || len(document.Content) != 1 ||
+		document.Content[0].Kind != yaml.MappingNode {
+		return body
+	}
+	// Resolve the original destinations before changing any nodes that other
+	// scenarios may inherit. A mapped identifier can itself be a source key.
+	type routeTarget struct {
+		node   *yaml.Node
+		target RouteTarget
+	}
+	var targets []routeTarget
+	for _, node := range routeNodes(document.Content[0]) {
+		var target RouteTarget
+		if node.Decode(&target) == nil {
+			targets = append(targets, routeTarget{node: node, target: target})
+		}
+	}
+
+	changed := false
+	detachedAnchors := make(map[*yaml.Node]bool)
+	for _, item := range targets {
+		route, target := item.node, item.target
+		for _, field := range []struct{ key, previous, replacement string }{
+			{"workflow", target.Workflow, workflows[target.Workflow]},
+			{"skill", target.Skill, skills[target.Skill]},
+		} {
+			if field.replacement == "" || field.replacement == field.previous {
+				continue
+			}
+			if route.Kind == yaml.AliasNode {
+				// Keep inherited fields when giving an aliased scenario its
+				// own destination.
+				alias := &yaml.Node{Kind: yaml.AliasNode, Value: route.Value, Alias: route.Alias}
+				route.Kind, route.Tag, route.Value, route.Alias = yaml.MappingNode, "!!map", "", nil
+				route.Content = []*yaml.Node{{Kind: yaml.ScalarNode, Tag: "!!merge", Value: "<<"}, alias}
+			}
+			setRouteField(route, field.key, field.replacement, detachedAnchors)
+			changed = true
+		}
+	}
+	if changed {
+		restoreScalarAnchors(&document, detachedAnchors)
+		if remapped, err := yaml.Marshal(&document); err == nil {
+			return string(remapped)
+		}
+	}
+	return body
+}
+
+// A top-level merge can supply scenarios in addition to the explicit keys.
+func routeNodes(root *yaml.Node) []*yaml.Node {
+	var routes []*yaml.Node
+	seen := make(map[*yaml.Node]bool)
+	var visit func(*yaml.Node)
+	visit = func(node *yaml.Node) {
+		if node == nil || seen[node] {
+			return
+		}
+		seen[node] = true
+		switch node.Kind {
+		case yaml.AliasNode:
+			visit(node.Alias)
+		case yaml.SequenceNode:
+			for _, child := range node.Content {
+				visit(child)
+			}
+		case yaml.MappingNode:
+			for i := 0; i+1 < len(node.Content); i += 2 {
+				key, value := node.Content[i], node.Content[i+1]
+				if key.ShortTag() == "!!merge" {
+					visit(value)
+				} else {
+					routes = append(routes, value)
+				}
+			}
+		}
+	}
+	visit(root)
+	return routes
+}
+
+func setRouteField(route *yaml.Node, key, replacement string, detachedAnchors map[*yaml.Node]bool) {
+	for i := 0; i+1 < len(route.Content); i += 2 {
+		var name string
+		if route.Content[i].Decode(&name) == nil && name == key {
+			value := route.Content[i+1]
+			updated := *value
+			updated.Kind, updated.Tag, updated.Value = yaml.ScalarNode, "!!str", replacement
+			updated.Anchor, updated.Alias, updated.Content = "", nil, nil
+			if value.Anchor != "" {
+				detachedAnchors[value] = true
+			}
+			route.Content[i+1] = &updated
+			return
+		}
+	}
+	// An explicit key takes precedence over an inherited destination.
+	route.Content = append(route.Content,
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: replacement})
+}
+
+// Define the original value at its first surviving alias if a route field
+// replaced its anchor. Aliases elsewhere keep resolving to the old scalar.
+func restoreScalarAnchors(node *yaml.Node, detached map[*yaml.Node]bool) {
+	if len(detached) == 0 {
+		return
+	}
+	if node.Kind == yaml.AliasNode && detached[node.Alias] {
+		original := node.Alias
+		node.Kind, node.Tag, node.Value, node.Style = original.Kind, original.Tag, original.Value, original.Style
+		node.Anchor, node.Alias, node.Content = original.Anchor, nil, original.Content
+		delete(detached, original)
+	}
+	for _, child := range node.Content {
+		restoreScalarAnchors(child, detached)
+	}
+}
+
 func NewVaultImportService(
 	store db.ImportExportStore,
 	entryStore db.EntryStore,
@@ -355,24 +478,7 @@ func applyPrefix(prefix string, data *domain.VaultData) {
 		entry.Slug = prefix + entry.Slug
 		entry.ID = prefix + entry.ID
 		if entry.Type == domain.EntryTypeRouting {
-			var routes map[string]RouteTarget
-			if yaml.Unmarshal([]byte(entry.BodyOptional), &routes) == nil {
-				changed := false
-				for scenario, target := range routes {
-					if mapped := workflowRefs[target.Workflow]; mapped != "" {
-						target.Workflow, changed = mapped, true
-					}
-					if mapped := entryRefs[target.Skill]; mapped != "" {
-						target.Skill, changed = mapped, true
-					}
-					routes[scenario] = target
-				}
-				if changed {
-					if body, err := yaml.Marshal(routes); err == nil {
-						entry.BodyOptional = string(body)
-					}
-				}
-			}
+			entry.BodyOptional = RemapRouteTargets(entry.BodyOptional, workflowRefs, entryRefs)
 		}
 		if data.Entries[i].ProjectID != nil {
 			newPID := prefix + *data.Entries[i].ProjectID

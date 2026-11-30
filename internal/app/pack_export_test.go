@@ -11,6 +11,7 @@ import (
 
 	"github.com/quantum-6/skillvault/internal/db"
 	"github.com/quantum-6/skillvault/internal/domain"
+	"gopkg.in/yaml.v3"
 )
 
 func setupPackExportService(t *testing.T) (*VaultPackExportService, *db.Store, func()) {
@@ -49,6 +50,25 @@ func TestApplyPrefixPrefersExactIDs(t *testing.T) {
 	body := data.Entries[2].BodyOptional
 	if !strings.Contains(body, "skill: copy/first") || !strings.Contains(body, "workflow: copy/plan") {
 		t.Fatalf("incorrect prefixed routing entry: %s", body)
+	}
+}
+
+func TestApplyPrefixUsesOriginalAliasedRouteTargets(t *testing.T) {
+	data := domain.VaultData{
+		Entries: []domain.Entry{{
+			ID: "routing", Type: domain.EntryTypeRouting, BodyOptional: "first: &plan\n  workflow: plan\nsecond: *plan\nthird:\n  workflow: copy/plan\n",
+		}},
+		Workflows: []domain.Workflow{{ID: "plan", Slug: "plan"}, {ID: "copy/plan", Slug: "other"}},
+	}
+	applyPrefix("copy/", &data)
+	var routes map[string]RouteTarget
+	if err := yaml.Unmarshal([]byte(data.Entries[0].BodyOptional), &routes); err != nil {
+		t.Fatal(err)
+	}
+	for scenario, expected := range map[string]string{"first": "copy/plan", "second": "copy/plan", "third": "copy/copy/plan"} {
+		if actual := routes[scenario].Workflow; actual != expected {
+			t.Fatalf("%s resolved to %q, want %q", scenario, actual, expected)
+		}
 	}
 }
 

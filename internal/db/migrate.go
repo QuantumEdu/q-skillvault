@@ -42,20 +42,60 @@ func RunMigrations(db *sql.DB) error {
 		}
 		applied[v] = true
 	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("failed to read schema migrations: %w", err)
+	}
 	rows.Close()
 
-	// List migration files
-	entries, err := fs.ReadDir(migrationsFS, "migrations")
+	migrations, err := embeddedMigrations()
 	if err != nil {
-		return fmt.Errorf("failed to read migrations directory: %w", err)
+		return err
 	}
 
-	// Sort by filename (001_init.sql, 002_xxx.sql, etc.)
-	type migration struct {
-		version int
-		name    string
-		path    string
+	for version := range applied {
+		if version > migrations[len(migrations)-1].version {
+			return fmt.Errorf("vault schema version %d requires a newer SkillVault", version)
+		}
 	}
+
+	// Apply pending migrations
+	for _, m := range migrations {
+		if applied[m.version] {
+			continue
+		}
+
+		sqlBytes, err := fs.ReadFile(migrationsFS, m.path)
+		if err != nil {
+			return fmt.Errorf("failed to read migration %s: %w", m.name, err)
+		}
+
+		// New migrations run atomically on a single connection. Legacy scripts
+		// retain their existing PRAGMA behavior (some rebuild tables with FK off).
+		if m.version >= 14 {
+			err = applyAtomicMigration(db, string(sqlBytes))
+		} else {
+			_, err = db.Exec(string(sqlBytes))
+		}
+		if err != nil {
+			return fmt.Errorf("migration %s (v%d) failed: %w", m.name, m.version, err)
+		}
+	}
+
+	return nil
+}
+
+type migration struct {
+	version int
+	name    string
+	path    string
+}
+
+func embeddedMigrations() ([]migration, error) {
+	entries, err := fs.ReadDir(migrationsFS, "migrations")
+	if err != nil {
+		return nil, fmt.Errorf("failed to read migrations directory: %w", err)
+	}
+
 	var migrations []migration
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") {
@@ -80,32 +120,10 @@ func RunMigrations(db *sql.DB) error {
 		return migrations[i].version < migrations[j].version
 	})
 
-	// Apply pending migrations
-	for _, m := range migrations {
-		if applied[m.version] {
-			continue
-		}
-
-		sqlBytes, err := fs.ReadFile(migrationsFS, m.path)
-		if err != nil {
-			return fmt.Errorf("failed to read migration %s: %w", m.name, err)
-		}
-
-		// New migrations run atomically on a single connection. Legacy scripts
-		// retain their existing PRAGMA behavior (some rebuild tables with FK off).
-		if m.version >= 14 {
-			err = applyAtomicMigration(db, string(sqlBytes))
-		} else {
-			_, err = db.Exec(string(sqlBytes))
-		}
-		if err != nil {
-			return fmt.Errorf("migration %s (v%d) failed: %w", m.name, m.version, err)
-		}
-
-		applied[m.version] = true
+	if len(migrations) == 0 {
+		return nil, fmt.Errorf("no embedded vault migrations")
 	}
-
-	return nil
+	return migrations, nil
 }
 
 // OpenDB opens a SQLite database at the given path.

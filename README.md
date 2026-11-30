@@ -301,7 +301,7 @@ cmd/skillvault/
 | `mem save/search/get/timeline/context` | Sovereign episodic memory CLI with FTS5 and deduplication | `skillvault mem save "Decision" --content "..." --project myapp` |
 | `memory index/reindex/list-external` | Index pi-memory.md files | `skillvault memory index --path ~/memory --project myapp` |
 | `backup` | Write a dated backup under `~/.skillvault/exports/` | `skillvault backup` |
-| `skillvault-sync` | Two-way bidirectional sync & merge with GitHub backup repo | `skillvault-sync status`, `skillvault-sync sync` |
+| `sync git` | Merge SQLite vaults and publish a catalog to a private Git backup repository | `skillvault sync git status`, `skillvault sync git` |
 | `export` | Export vault to JSON or skill pack (`.svpack`) | `skillvault export vault.json [--pack --author ...]` |
 | `import` | Import vault from JSON or skill pack | `skillvault import vault.json [--pack --prefix ns/]` |
 | `version` | Show vault version | `skillvault version` |
@@ -747,7 +747,7 @@ Test pyramid:
 | Quality signal detectors (loop, stall, streak, token) | ✅ Active |
 | Link bookmarks & quick paste (`skillvault link`) | ✅ Active |
 | Instruction recipes & vars interpolation (`skillvault cmd`) | ✅ Active |
-| Bidirectional sync & merge (`skillvault-sync`) | ✅ Active |
+| Bidirectional sync & merge (`skillvault sync git`) | ✅ Active |
 
 ---
 

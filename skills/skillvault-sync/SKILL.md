@@ -1,114 +1,88 @@
 ---
 name: skillvault-sync
 description: >
-  Synchronize, backup, and bidirectionally merge SkillVault SQLite databases and markdown entries across machines
-  (WSL, Windows, macOS, Linux) using a private GitHub repository you can access.
-  Trigger: /skillvault-sync, sync skillvault, backup skillvault, respaldar skillvault, sincronizar skillvault.
+  Synchronize, back up, and merge SkillVault SQLite vaults across machines using
+  a private Git repository. Trigger: /skillvault-sync, sync skillvault,
+  backup skillvault, respaldar skillvault, sincronizar skillvault.
 license: Apache-2.0
 metadata:
   author: QuantumEdu
-  version: "1.0.0"
-  date: "2026-10-04"
+  version: "2.0.0"
 ---
 
-# SkillVault Sync & Bidirectional Merge Skill (`skillvault-sync`)
+# Sincronizar SkillVault con Git
 
-Este skill proporciona respaldo automático, sincronización bidireccional y unificación con resolución de colisiones (*Last-Write-Wins* por `updated_at`) para **SkillVault** (`~/.skillvault/vault.db`), en estricta conformidad con las convenciones del repositorio privado el repositorio privado configurado.
+`skillvault sync git` usa el binario de SkillVault y Git. Lee la configuración de
+`skillvault-sync` y el `vault.db` de los respaldos existentes. Usa un repositorio
+privado, ya que Git conserva el contenido de las entradas y el historial.
 
----
+## Configuración
 
-## Características Principales
+El comando lee `~/.config/skillvault-sync/config.env`. Puedes elegir otro archivo
+con `--config <ruta>` o `SKILLVAULT_SYNC_CONFIG`. Las variables de entorno tienen
+precedencia sobre los valores del archivo.
 
-1. **Snapshots Atómicos Consistentes**:
-   - Utiliza `VACUUM INTO` sobre SQLite para evitar bloqueos del archivo WAL (`SQLITE_BUSY`).
-2. **Reconciliación Bidireccional (True Two-Way Merge)**:
-   - Combina la base activa local con la base remota del repositorio.
-   - Entradas y proyectos nuevos en cualquiera de los dos lados se incorporan automáticamente.
-   - En caso de conflicto en registros coincidentes, aplica **Last-Write-Wins (LWW)** según la fecha ISO de modificación (`updated_at`).
-   - Unión de etiquetas (`entry_tags`) y enlaces de grafos (`entry_links`).
-3. **Reconstrucción Automática de FTS5**:
-   - Reconstruye automáticamente el índice virtual de búsqueda semántica y full-text (`INSERT INTO entries_fts(entries_fts) VALUES('rebuild')`) tras cada unificación.
-4. **Catálogo Vivo y Legibilidad de Agentes**:
-   - Exporta cada entrada a formato Markdown individual con frontmatter YAML en `data/entries/<slug>.md`.
-   - Genera volcados JSON completos (`data/projects.json`, `data/entries.json`).
-   - Regenera el inventario visual de tablas en `README.md` del repositorio de respaldo.
-5. **Seguridad y Respaldo Pre-Apply**:
-   - Antes de aplicar cualquier base de datos unificada, crea una copia de seguridad en `~/.skillvault/exports/pre-apply-backup-<timestamp>.db`.
-   - Limpia sidecars temporales (`-wal`, `-shm`) para garantizar apertura limpia.
-
----
-
-## Archivo de Configuración
-
-Ubicación:
-- **WSL / Linux**: `~/.config/skillvault-sync/config.env`
-
-Variables configurables:
 ```env
-# URL del repositorio de almacenamiento
 SKILLVAULT_SYNC_REPO_URL="https://github.com/OWNER/PRIVATE-BACKUP.git"
-
-# Ubicación del clon local del repositorio de respaldo
 SKILLVAULT_SYNC_REPO_DIR="~/.local/share/skillvault-sync/repo"
-
-# Rama de sincronización
 SKILLVAULT_SYNC_BRANCH="main"
-
-# Identificador de la máquina (wsl-ubuntu, macos, etc.)
-SKILLVAULT_MACHINE_NAME="wsl-ubuntu"
-
-# Ruta de la base de datos activa
-SKILLVAULT_DB_PATH="~/.skillvault/vault.db"
-
-# Push automático a GitHub tras snapshot o sync
+# SKILLVAULT_DB_PATH="~/.skillvault/vault.db"
 SKILLVAULT_AUTO_PUSH=true
-
-# Identidad del autor de commits en el repo de respaldo
-SKILLVAULT_GIT_USER_NAME="Gabriel Magallon Sanchez"
-SKILLVAULT_GIT_USER_EMAIL="gmagallon@mich.conalep.edu.mx"
+# SKILLVAULT_MACHINE_NAME="laptop"
+# SKILLVAULT_GIT_USER_NAME="Your Name"
+# SKILLVAULT_GIT_USER_EMAIL="you@example.com"
 ```
 
----
+Si omites la ruta de la base, se usa `$SKILLVAULT_HOME/vault.db` o
+`~/.skillvault/vault.db`. Si omites la identidad de Git, se usa la del entorno o
+la configuración de Git. Usa SSH o el gestor de credenciales de Git para
+autenticarte. `init` puede crear el archivo de configuración si falta.
 
-## Comandos Disponibles
-
-El comando CLI `skillvault-sync` está disponible en el `$PATH`:
+## Comandos
 
 ```bash
-# 1. Ver estado comparativo (local vs repositorio remoto)
-skillvault-sync status
+# Clonar un repositorio nuevo. Con una URL configurada, puedes omitir --repo.
+skillvault sync git init --repo https://github.com/OWNER/PRIVATE-BACKUP.git
 
-# 2. Inicializar configuración y clonar el repositorio de respaldo
-skillvault-sync init
+# Comparar la bóveda local con el último respaldo descargado
+skillvault sync git status
 
-# 3. Descargar cambios recientes de GitHub (git pull)
-skillvault-sync pull
+# Descargar cambios del repositorio sin modificar la bóveda
+skillvault sync git pull
 
-# 4. Sincronización bidireccional completa (Pull + Merge + Apply + Snapshot + Push)
-skillvault-sync sync [--note "nota explicativa"]
+# Descargar, fusionar, respaldar y publicar
+skillvault sync git --note "cierre de sesión"
 
-# 5. Generar snapshot local y subir al repositorio (sin mezclar)
-skillvault-sync snapshot [--note "respaldo manual"] [--no-push]
+# Generar el respaldo y catálogo en el clon sin crear un commit ni publicar
+skillvault sync git snapshot --no-push
 
-# 6. Unificar bases de datos en archivo temporal
-skillvault-sync unify [--out /tmp/unified.db]
-
-# 7. Aplicar base de datos unificada a la activa
-skillvault-sync apply --unified /tmp/unified.db
+# Preparar y restaurar una base unificada
+skillvault sync git unify --out unified.db
+skillvault sync git apply --unified unified.db --yes
 ```
 
----
+Para comenzar en una máquina nueva, ejecuta `init` y después
+`apply --unified <ruta-del-clon>/vault.db --yes`. Puedes crear y rellenar una
+bóveda existente con `skillvault setup` y después ejecutar la sincronización
+bidireccional.
 
-## Flujo de Trabajo Recomendado
+## Fusión y recuperación
 
-### En el Cierre de Sesión (`q:session-wrap`)
-Al terminar una jornada de desarrollo o invocar `/q-session-wrap`:
-```bash
-skillvault-sync sync --note "cierre de sesion"
-```
-Ambos extremos (tu base local y el repositorio privado configurado) quedan sincronizados al 100%.
+- Para registros identificados por ID, gana el `updated_at` más reciente.
+  Los empates conservan la versión local. La unión conserva etiquetas,
+  enlaces, historial y referencias de ejecución. Se reconstruye el índice FTS5.
+- El repositorio contiene `vault.db`, `data/projects.json`, `data/entries.json`,
+  `data/entries/*.md`, el catálogo en `README.md` y los JSON fechados en
+  `exports/`. El respaldo incluye los metadatos de artefactos en SQLite.
+  Conserva los archivos de artefactos del directorio `objects/` por separado.
+- Antes de modificar una bóveda existente, la sincronización o restauración
+  guarda `exports/pre-apply-backup-<fecha>.db` junto a la bóveda. Para restaurarla,
+  usa `apply --unified <respaldo> --yes`. Pausa las escrituras de otros clientes
+  durante una restauración explícita.
+- Si falla la publicación, el commit local se conserva y puedes reintentar.
+  Si la rama remota y la local divergen, preserva el clon anterior, crea otro
+  clon con `init` y vuelve a sincronizar desde la bóveda activa. El pull exige
+  fast-forward y el push conserva el historial de Git.
 
-### Al Cambiar de Máquina (Ej. de WSL a otra máquina)
-1. Ejecutar `skillvault-sync init` en la nueva máquina.
-2. Ejecutar `skillvault-sync apply --unified ~/.local/share/skillvault-sync/repo/vault.db`.
-3. Tu entorno local contará inmediatamente con todas tus notas, proyectos, links y recetas de comandos.
+El script Python anterior sigue disponible durante la transición. Usa el
+comando nativo para nuevas sincronizaciones.

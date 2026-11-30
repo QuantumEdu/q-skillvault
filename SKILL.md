@@ -129,10 +129,10 @@ skillvault cmd search "ffmpeg"      # Búsqueda FTS5 en recetas y comandos
 skillvault cmd list                 # Listado de comandos y sus placeholders
 
 # Sincronización bidireccional y respaldo multi-máquina (Sync & Backup)
-skillvault-sync status              # Estado y diferencias con el remoto configurado
-skillvault-sync sync                # Sincronización completa (Pull + Merge LWW + Apply + Push)
-skillvault-sync snapshot            # Snapshot atómico (VACUUM INTO) y subida a GitHub
-skillvault-sync pull                # Descargar últimos commits remotos
+skillvault sync git status          # Estado y diferencias con el clon de respaldo
+skillvault sync git                 # Descargar, fusionar y publicar
+skillvault sync git snapshot        # Crear y publicar un snapshot sin fusionar
+skillvault sync git pull            # Descargar los últimos commits del repositorio
 
 # Memoria episódica soberana para agentes (Sovereign Episodic Memory)
 skillvault mem save "Decisión Técnica" --content "Usar SQLite WAL para lecturas concurrentes" --type decision --project myapp --topic architecture/db
@@ -220,4 +220,4 @@ Para exponer el conocimiento del vault a agentes (Claude Code, OpenCode, Cursor,
    - Si surge un issue de GitHub, delegarlo a `line run <issue-url>` y monitorearlo con `line tui`.
    - En caso de preguntas agénticas (`needs_human`), responder desde el TUI con `[c]` o con `line continue --answer "..."`.
 3. **Al cerrar sesión**:
-   - Ejecutar `q:session-wrap` para sintetizar el progreso en SkillVault (`skillvault mem save` / `vault_mem_save`) y respaldar con `skillvault-sync`.
+   - Ejecutar `q:session-wrap` para sintetizar el progreso en SkillVault (`skillvault mem save` / `vault_mem_save`) y respaldar con `skillvault sync git`.

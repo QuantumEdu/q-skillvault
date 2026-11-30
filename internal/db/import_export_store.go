@@ -409,7 +409,7 @@ func (s *sqliteImportExportStore) ImportAll(ctx context.Context, data domain.Vau
         (SELECT group_concat(tag, ' ') FROM (SELECT tag FROM entry_tags WHERE entry_id=entries.id ORDER BY tag)), '')`); err != nil {
 		return fmt.Errorf("rebuild imported tag projection: %w", err)
 	}
-	if err := rebuildFTSInTransaction(ctx, tx); err != nil {
+	if err := RebuildFTSInTransaction(ctx, tx); err != nil {
 		return err
 	}
 

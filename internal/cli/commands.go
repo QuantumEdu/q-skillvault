@@ -34,7 +34,7 @@ func ParseCommand(args []string) (string, error) {
 		return sub, nil
 	case "init", "version", "env", "telemetry", "http", "list-projects", "export", "backup", "doctor", "tui", "stats", "mcp-config", "audit", "graph":
 		return sub, nil
-	case "sync-engram", "memory-index", "memory-reindex", "memory-list-external", "entry-ref", "sync-push", "sync-pull":
+	case "sync-engram", "memory-index", "memory-reindex", "memory-list-external", "entry-ref", "sync-push", "sync-pull", "sync-git":
 		return sub, nil
 	case "mem":
 		if len(args) < 3 {
@@ -237,7 +237,7 @@ func ParseCommand(args []string) (string, error) {
 		return sub, nil
 	case "sync":
 		if len(args) < 3 {
-			return "", fmt.Errorf("sync requires a subcommand (push, pull)")
+			return "", fmt.Errorf("sync requires a subcommand (git, push, pull)")
 		}
 		sub2 := args[2]
 		switch sub2 {
@@ -245,6 +245,8 @@ func ParseCommand(args []string) (string, error) {
 			return "sync-push", nil
 		case "pull":
 			return "sync-pull", nil
+		case "git":
+			return "sync-git", nil
 		default:
 			return "", fmt.Errorf("unknown sync subcommand: %s", sub2)
 		}

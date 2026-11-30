@@ -2,6 +2,16 @@
 
 All notable changes to SkillVault Qu@ntum are documented here.
 
+## Unreleased
+
+### Added
+- `skillvault sync git` ports `tools/skillvault-sync/skillvault_sync.py` to the Go binary. It provides `status`, `init`, `pull`, `snapshot`, `unify`, `apply` and `sync`, reads the existing `config.env` keys, and writes the same backup repository layout (`vault.db`, `data/`, `README.md`, `exports/`).
+- The merge covers projects, entries, tags, links, series, workflows and steps, runs, artifacts metadata, entry versions and embeddings. Last-Write-Wins compares `updated_at` as UTC instants, local records win ties, and slug collisions get an `-import-<hash>` suffix. Older backups are migrated before merging.
+
+### Compatibility
+- Python and Go can share one backup repository during the transition. The Python script remains available.
+- Dated exports use `skillvault-backup-<YYYYMMDD-HHMMSS.nanoseconds>.json`, and failed pushes keep the local commit for retry.
+
 ## v3.8.0 — Independent Memory Integrity & Native Session Continuity
 
 **2026-11-22**
