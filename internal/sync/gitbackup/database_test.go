@@ -35,8 +35,13 @@ func TestMergedRouteResolvesWorkflowAfterSlugCollision(t *testing.T) {
 	execTestSQL(t, remote, `
 		INSERT INTO workflows (id,name,slug) VALUES ('remote-flow','Remote','onboarding');
 		INSERT INTO entries (id,title,slug,type,summary,body_optional)
-		VALUES ('route','Recruitment','recruitment','routing','Recruitment route','recruitment:
-  workflow: onboarding');`)
+		VALUES ('route','Recruitment','recruitment','routing','Recruitment route','# Routes for the team
+recruitment:
+  workflow: onboarding # imported workflow
+  owner: talent
+training:
+  skill: training-guide
+  owner: learning');`)
 	if _, err := mergeWithRemote(ctx, localPath, remotePath, false); err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +55,12 @@ func TestMergedRouteResolvesWorkflowAfterSlugCollision(t *testing.T) {
 	}
 	if result.Workflow == nil || result.Workflow.ID != "remote-flow" {
 		t.Fatalf("route resolved to %+v", result)
+	}
+	body := vaultValue(t, localPath, "SELECT body_optional FROM entries WHERE id='route'")
+	for _, annotation := range []string{"# Routes for the team", "# imported workflow", "owner: talent", "owner: learning", "skill: training-guide"} {
+		if !strings.Contains(body, annotation) {
+			t.Fatalf("remapped routing YAML is missing %q: %s", annotation, body)
+		}
 	}
 }
 

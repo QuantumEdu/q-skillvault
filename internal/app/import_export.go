@@ -57,22 +57,37 @@ func NewVaultExportService(
 // RemapRouteTargets updates references in a routing entry after importing its
 // targets. Leave unchanged and invalid YAML as it was.
 func RemapRouteTargets(body string, workflows, skills map[string]string) string {
-	var routes map[string]RouteTarget
-	if yaml.Unmarshal([]byte(body), &routes) != nil {
+	var document yaml.Node
+	if yaml.Unmarshal([]byte(body), &document) != nil || len(document.Content) != 1 ||
+		document.Content[0].Kind != yaml.MappingNode {
 		return body
 	}
+	routes := document.Content[0].Content
 	changed := false
-	for scenario, target := range routes {
-		if mapped := workflows[target.Workflow]; mapped != "" && mapped != target.Workflow {
-			target.Workflow, changed = mapped, true
+	for i := 1; i < len(routes); i += 2 {
+		route := routes[i]
+		if route.Kind != yaml.MappingNode {
+			continue
 		}
-		if mapped := skills[target.Skill]; mapped != "" && mapped != target.Skill {
-			target.Skill, changed = mapped, true
+		for j := 0; j+1 < len(route.Content); j += 2 {
+			field, value := route.Content[j], route.Content[j+1]
+			if value.Kind != yaml.ScalarNode || value.ShortTag() != "!!str" {
+				continue
+			}
+			var mapped string
+			switch field.Value {
+			case "workflow":
+				mapped = workflows[value.Value]
+			case "skill":
+				mapped = skills[value.Value]
+			}
+			if mapped != "" && mapped != value.Value {
+				value.Value, changed = mapped, true
+			}
 		}
-		routes[scenario] = target
 	}
 	if changed {
-		if remapped, err := yaml.Marshal(routes); err == nil {
+		if remapped, err := yaml.Marshal(&document); err == nil {
 			return string(remapped)
 		}
 	}
