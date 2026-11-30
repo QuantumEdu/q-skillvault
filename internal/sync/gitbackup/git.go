@@ -70,7 +70,7 @@ func (cfg config) init(ctx context.Context, updateRepo bool) error {
 		if err := cfg.checkRepository(ctx); err != nil {
 			return err
 		}
-		return cfg.write(updateRepo)
+		return cfg.writeInitializedConfig(ctx, updateRepo)
 	} else if !os.IsNotExist(err) {
 		return err
 	}
@@ -94,7 +94,7 @@ func (cfg config) init(ctx context.Context, updateRepo bool) error {
 		} else if _, err := git(ctx, cfg.repoDir, "symbolic-ref", "HEAD", "refs/heads/"+cfg.branch); err != nil {
 			return err
 		}
-		return cfg.write(updateRepo)
+		return cfg.writeInitializedConfig(ctx, updateRepo)
 	}
 	branch, err := git(ctx, cfg.repoDir, "branch", "--show-current")
 	if err != nil {
@@ -105,7 +105,7 @@ func (cfg config) init(ctx context.Context, updateRepo bool) error {
 			return err
 		}
 	}
-	return cfg.write(updateRepo)
+	return cfg.writeInitializedConfig(ctx, updateRepo)
 }
 
 func (cfg config) checkRepository(ctx context.Context) error {

@@ -17,10 +17,12 @@ func TestGitBackupAcrossTwoVaults(t *testing.T) {
 	dir := t.TempDir()
 	remote := filepath.Join(dir, "backup remote.git")
 	env := append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+	workingDir := ""
 	run := func(name string, extraEnv []string, success bool, want string, args ...string) string {
 		t.Helper()
 		cmd := exec.Command(name, args...)
 		cmd.Env = append(env, extraEnv...)
+		cmd.Dir = workingDir
 		out, err := cmd.CombinedOutput()
 		if (err == nil) != success || !strings.Contains(string(out), want) {
 			t.Fatalf("%v: got %v and %q, want success=%t and %q", args, err, out, success, want)
@@ -73,7 +75,9 @@ func TestGitBackupAcrossTwoVaults(t *testing.T) {
 	run("git", nil, true, "skillvault-backup-", "--git-dir", remote, "ls-tree", "main:exports")
 
 	run("git", nil, true, "", "--git-dir", remote, "symbolic-ref", "HEAD", "refs/heads/missing-default")
-	skillvault(b, true, "Backup checkout:", "sync", "git", "--config", b.config, "init", "--repo", remote)
+	workingDir = dir
+	skillvault(b, true, "Backup checkout:", "sync", "git", "--config", b.config, "init", "--repo", "./backup remote.git")
+	workingDir = ""
 	run("git", nil, true, "", "--git-dir", remote, "symbolic-ref", "HEAD", "refs/heads/main")
 	remoteSnapshot := filepath.Join(b.checkout, "vault.db")
 	skillvault(b, false, "pass --yes", "sync", "git", "apply", "--unified", remoteSnapshot)

@@ -2,6 +2,7 @@ package gitbackup
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -169,4 +170,17 @@ func (cfg config) write(updateRepo bool) error {
 		return errors.Join(err, file.Close(), os.Remove(cfg.path))
 	}
 	return file.Close()
+}
+
+func (cfg config) writeInitializedConfig(ctx context.Context, updateRepo bool) error {
+	origin, err := git(ctx, cfg.repoDir, "config", "--get", "remote.origin.url")
+	if err != nil {
+		return err
+	}
+	// Git resolves a local source path from the clone command's working
+	// directory and stores it as an absolute origin URL.
+	if same, _ := sameFile(origin, cfg.repoURL); same {
+		cfg.repoURL = origin
+	}
+	return cfg.write(updateRepo)
 }
