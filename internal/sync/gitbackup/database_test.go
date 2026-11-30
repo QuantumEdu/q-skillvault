@@ -53,6 +53,31 @@ func TestMergedRouteResolvesWorkflowAfterSlugCollision(t *testing.T) {
 	}
 }
 
+func TestMergeKeepsEmbeddingsOnlyForMatchingText(t *testing.T) {
+	dir := t.TempDir()
+	localPath, remotePath := filepath.Join(dir, "local.db"), filepath.Join(dir, "remote.db")
+	local, remote := openTestVault(t, localPath), openTestVault(t, remotePath)
+	execTestSQL(t, local, `
+		INSERT INTO entries (id,title,slug,type,updated_at) VALUES
+			('keep','Same','keep','skill','2026-01-01'),
+			('drop','Old','drop','skill','2026-01-01'),
+			('fill','Same','fill','skill','2026-01-01');
+		INSERT INTO entry_embeddings (entry_id,embedding,dims) VALUES ('keep',X'01',1),('drop',X'02',1);`)
+	execTestSQL(t, remote, `
+		INSERT INTO entries (id,title,slug,type,updated_at) VALUES
+			('keep','Same','keep','skill','2026-01-02'),
+			('drop','New','drop','skill','2026-01-02'),
+			('fill','Same','fill','skill','2026-01-01');
+		INSERT INTO entry_embeddings (entry_id,embedding,dims) VALUES ('fill',X'03',1);`)
+	if _, err := mergeWithRemote(t.Context(), localPath, remotePath, false); err != nil {
+		t.Fatal(err)
+	}
+	got := vaultValue(t, localPath, "SELECT group_concat(entry_id || ':' || hex(embedding), ',' ORDER BY entry_id) FROM entry_embeddings")
+	if got != "fill:03,keep:01" {
+		t.Fatalf("merged vectors: %s", got)
+	}
+}
+
 func execTestSQL(t *testing.T, conn *sql.DB, query string) {
 	t.Helper()
 	if _, err := conn.Exec(query); err != nil {

@@ -18,6 +18,11 @@ type mergeResult struct {
 	backup         string
 }
 
+// These are the fields used by the vector service to embed entry text.
+const sameEmbeddingText = `COALESCE(l.title, '') = COALESCE(r.title, '')
+	AND COALESCE(l.summary, '') = COALESCE(r.summary, '')
+	AND COALESCE(l.body_optional, '') = COALESCE(r.body_optional, '')`
+
 func unify(ctx context.Context, local, remote, output string) (mergeResult, error) {
 	for _, source := range []string{local, remote} {
 		same, err := sameFile(source, output)
@@ -165,18 +170,21 @@ func mergeDatabases(ctx context.Context, local, incoming string, backUp bool) (m
 				SELECT tag FROM main.entry_tags WHERE entry_id = entries.id ORDER BY tag
 			)
 		), '') WHERE EXISTS (SELECT 1 FROM main.entry_tags WHERE entry_id = entries.id)`,
-		`DELETE FROM main.entry_embeddings WHERE entry_id IN (
-			SELECT id FROM incoming_winners WHERE table_name = 'entries'
-		)`,
-		`INSERT INTO main.entry_embeddings(entry_id, embedding, dims, model, updated_at)
-			SELECT entry_id, embedding, dims, model, updated_at FROM incoming.entry_embeddings
-			WHERE entry_id IN (SELECT id FROM incoming_winners WHERE table_name = 'entries')`,
 	} {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			return result, err
 		}
 	}
 	if err := mergeRelated(ctx, tx); err != nil {
+		return result, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO main.entry_embeddings(entry_id, embedding, dims, model, updated_at)
+		SELECT b.entry_id, b.embedding, b.dims, b.model, b.updated_at FROM incoming.entry_embeddings b
+		JOIN incoming.entries r ON r.id = b.entry_id JOIN main.entries l ON l.id = b.entry_id
+		WHERE `+sameEmbeddingText+`
+		ON CONFLICT(entry_id) DO UPDATE SET
+			embedding=excluded.embedding, dims=excluded.dims, model=excluded.model, updated_at=excluded.updated_at
+		WHERE EXISTS (SELECT 1 FROM incoming_winners WHERE table_name = 'entries' AND id = excluded.entry_id)`); err != nil {
 		return result, err
 	}
 	if err := db.RebuildFTSInTransaction(ctx, tx); err != nil {
@@ -258,6 +266,13 @@ func mergeRecords(ctx context.Context, conn *sql.Tx, table string) (added, updat
 			// Projects use the empty string because their slug column is NOT NULL.
 			if table == "entries" {
 				insertedSlug = nil
+			}
+		}
+		if table == "entries" {
+			if _, err := conn.ExecContext(ctx, `DELETE FROM main.entry_embeddings WHERE entry_id = ?
+				AND EXISTS (SELECT 1 FROM main.entries l JOIN incoming.entries r USING (id)
+					WHERE l.id = ? AND NOT (`+sameEmbeddingText+`))`, row.id, row.id); err != nil {
+				return 0, 0, err
 			}
 		}
 		if _, err := conn.ExecContext(ctx, statement, insertedSlug, row.id); err != nil {
