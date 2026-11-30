@@ -1,6 +1,36 @@
 package gitbackup
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestCheckoutSnapshotRequiresRegularFiles(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "vault.db")
+	if err := checkCheckoutSnapshot(path); !os.IsNotExist(err) {
+		t.Fatalf("missing snapshot: %v", err)
+	}
+	valid := filepath.Join(dir, "regular.db")
+	if err := os.WriteFile(valid, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkCheckoutSnapshot(valid); err != nil {
+		t.Fatalf("regular snapshot: %v", err)
+	}
+	for _, name := range []string{path, valid + "-wal"} {
+		if err := os.Symlink(valid, name); err != nil {
+			t.Skipf("symlinks not available: %v", err)
+		}
+	}
+	for _, name := range []string{path, valid} {
+		if err := checkCheckoutSnapshot(name); err == nil || !strings.Contains(err.Error(), "must be a regular file") {
+			t.Fatalf("snapshot with a symlink: %v", err)
+		}
+	}
+}
 
 func TestRemoteKeyMatchesEquivalentURLs(t *testing.T) {
 	repository := "https://github.com/QuantumEdu/private-backup.git"

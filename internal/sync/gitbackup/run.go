@@ -54,6 +54,9 @@ func Run(ctx context.Context, out io.Writer, opts Options) error {
 		case "snapshot":
 			return cfg.exportSnapshot(ctx, opts.Note, !opts.NoPush)
 		case "unify":
+			if err := checkCheckoutSnapshot(remoteDB); err != nil {
+				return err
+			}
 			output := opts.Output
 			if output == "" {
 				output = filepath.Join(os.TempDir(), "skillvault_unified.db")
@@ -67,7 +70,7 @@ func Run(ctx context.Context, out io.Writer, opts Options) error {
 			if err := cfg.pull(ctx); err != nil {
 				return err
 			}
-			if _, err := os.Stat(remoteDB); err == nil {
+			if err := checkCheckoutSnapshot(remoteDB); err == nil {
 				result, err := mergeWithRemote(ctx, cfg.dbPath, remoteDB, true)
 				printBackup(out, result.backup)
 				if err != nil {
@@ -92,6 +95,9 @@ func printBackup(out io.Writer, backup string) {
 
 func (cfg config) status(ctx context.Context, out io.Writer, remoteDB string) error {
 	fmt.Fprintf(out, "Config: %s\nCheckout: %s\nBranch: %s\nAuto-push: %t\n", cfg.path, cfg.repoDir, cfg.branch, cfg.autoPush)
+	if err := checkCheckoutSnapshot(remoteDB); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	var available int
 	for _, path := range []string{cfg.dbPath, remoteDB} {
 		if _, err := os.Stat(path); os.IsNotExist(err) {
@@ -147,6 +153,24 @@ func (cfg config) status(ctx context.Context, out io.Writer, remoteDB string) er
 			return err
 		}
 		fmt.Fprintln(out, status)
+	}
+	return nil
+}
+
+// The checkout is populated by Git. Accept regular snapshot files and reject
+// filesystem indirections before SQLite opens the database or any sidecars.
+func checkCheckoutSnapshot(path string) error {
+	for _, name := range []string{path, path + "-wal", path + "-shm", path + "-journal"} {
+		info, err := os.Lstat(name)
+		if os.IsNotExist(err) && name != path {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("backup snapshot path %s must be a regular file", name)
+		}
 	}
 	return nil
 }
