@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 
 	"github.com/quantum-6/skillvault/internal/cli"
@@ -129,6 +131,15 @@ func main() {
 	case "secrets":
 		traceCmd("secrets")
 		cli.RunSecrets()
+	case "sync-git":
+		traceCmd(cmd)
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		err := cli.RunGitBackup(ctx, os.Stdout, os.Args[2:])
+		stop()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "[sk-vault] error: %v\n", err)
+			os.Exit(1)
+		}
 	case "tui":
 		traceCmd("tui")
 		svc := cli.OpenVault()
