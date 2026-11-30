@@ -29,7 +29,7 @@ func Run(ctx context.Context, out io.Writer, opts Options) error {
 		if opts.Repo != "" {
 			cfg.repoURL = opts.Repo
 		}
-		if err := cfg.init(ctx); err != nil {
+		if err := cfg.init(ctx, opts.Repo != ""); err != nil {
 			return err
 		}
 		fmt.Fprintln(out, "Backup checkout:", cfg.repoDir)

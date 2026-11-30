@@ -62,7 +62,7 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 	return strings.TrimSpace(string(output)), nil
 }
 
-func (cfg config) init(ctx context.Context) error {
+func (cfg config) init(ctx context.Context, updateRepo bool) error {
 	if _, err := git(ctx, "", "check-ref-format", "refs/heads/"+cfg.branch); err != nil {
 		return fmt.Errorf("invalid backup branch: %w", err)
 	}
@@ -70,15 +70,12 @@ func (cfg config) init(ctx context.Context) error {
 		if err := cfg.checkRepository(ctx); err != nil {
 			return err
 		}
-		return cfg.write()
+		return cfg.write(updateRepo)
 	} else if !os.IsNotExist(err) {
 		return err
 	}
 	if cfg.repoURL == "" {
 		return fmt.Errorf("set %s or pass --repo to clone your backup repository", repoURLKey)
-	}
-	if err := cfg.write(); err != nil {
-		return err
 	}
 	if err := os.MkdirAll(cfg.repoDir, 0700); err != nil {
 		return err
@@ -91,20 +88,24 @@ func (cfg config) init(ctx context.Context) error {
 		// points to a branch that was deleted or never created.
 		remoteRef := "refs/remotes/origin/" + cfg.branch
 		if _, err := git(ctx, cfg.repoDir, "show-ref", "--verify", "--quiet", remoteRef); err == nil {
-			_, err = git(ctx, cfg.repoDir, "switch", "--track", "origin/"+cfg.branch)
+			if _, err := git(ctx, cfg.repoDir, "switch", "--track", "origin/"+cfg.branch); err != nil {
+				return err
+			}
+		} else if _, err := git(ctx, cfg.repoDir, "symbolic-ref", "HEAD", "refs/heads/"+cfg.branch); err != nil {
 			return err
 		}
-		_, err = git(ctx, cfg.repoDir, "symbolic-ref", "HEAD", "refs/heads/"+cfg.branch)
-		return err
+		return cfg.write(updateRepo)
 	}
 	branch, err := git(ctx, cfg.repoDir, "branch", "--show-current")
 	if err != nil {
 		return err
 	}
 	if branch != cfg.branch {
-		_, err = git(ctx, cfg.repoDir, "switch", "--track", "origin/"+cfg.branch)
+		if _, err := git(ctx, cfg.repoDir, "switch", "--track", "origin/"+cfg.branch); err != nil {
+			return err
+		}
 	}
-	return err
+	return cfg.write(updateRepo)
 }
 
 func (cfg config) checkRepository(ctx context.Context) error {

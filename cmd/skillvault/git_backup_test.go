@@ -31,7 +31,7 @@ func TestGitBackupAcrossTwoVaults(t *testing.T) {
 	type device struct {
 		vault, checkout, config string
 	}
-	create := func(name string) device {
+	create := func(name, configuredRemote string) device {
 		t.Helper()
 		d := device{
 			vault:    filepath.Join(dir, "vault "+name),
@@ -41,7 +41,7 @@ func TestGitBackupAcrossTwoVaults(t *testing.T) {
 		// An existing config.env uses the same quoting and keys as the Python tool.
 		config := fmt.Sprintf("SKILLVAULT_SYNC_REPO_URL=\"%s\"\nSKILLVAULT_SYNC_REPO_DIR=\"%s\"\n"+
 			"SKILLVAULT_GIT_USER_NAME='SkillVault Test'\nSKILLVAULT_GIT_USER_EMAIL='skillvault@example.invalid'\n",
-			filepath.ToSlash(remote), filepath.ToSlash(d.checkout))
+			filepath.ToSlash(configuredRemote), filepath.ToSlash(d.checkout))
 		if err := os.WriteFile(d.config, []byte(config), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -52,7 +52,7 @@ func TestGitBackupAcrossTwoVaults(t *testing.T) {
 		return run(bin, []string{"SKILLVAULT_HOME=" + d.vault, "SKILLVAULT_SYNC_CONFIG=" + d.config},
 			success, want, args...)
 	}
-	a, b := create("a"), create("b")
+	a, b := create("a", remote), create("b", filepath.Join(dir, "previous.git"))
 	skillvault(a, true, "skillvault sync git", "sync", "git", "--help")
 	skillvault(a, true, "missing", "sync", "git", "status")
 	skillvault(a, true, "Backup checkout:", "sync", "git", "init")
@@ -73,7 +73,7 @@ func TestGitBackupAcrossTwoVaults(t *testing.T) {
 	run("git", nil, true, "skillvault-backup-", "--git-dir", remote, "ls-tree", "main:exports")
 
 	run("git", nil, true, "", "--git-dir", remote, "symbolic-ref", "HEAD", "refs/heads/missing-default")
-	skillvault(b, true, "Backup checkout:", "sync", "git", "--config", b.config, "init")
+	skillvault(b, true, "Backup checkout:", "sync", "git", "--config", b.config, "init", "--repo", remote)
 	run("git", nil, true, "", "--git-dir", remote, "symbolic-ref", "HEAD", "refs/heads/main")
 	remoteSnapshot := filepath.Join(b.checkout, "vault.db")
 	skillvault(b, false, "pass --yes", "sync", "git", "apply", "--unified", remoteSnapshot)

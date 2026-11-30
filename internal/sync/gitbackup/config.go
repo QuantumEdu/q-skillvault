@@ -110,7 +110,39 @@ func loadConfig(path, defaultDB string) (config, error) {
 	}, nil
 }
 
-func (cfg config) write() error {
+func (cfg config) write(updateRepo bool) error {
+	if updateRepo {
+		// Preserve the other settings from disk, including any that are
+		// temporarily overridden in the current process environment.
+		previous, err := os.ReadFile(cfg.path) // #nosec G304 G703 -- user-selected local config file
+		if err == nil {
+			if strings.ContainsAny(cfg.repoURL, "\r\n") {
+				return fmt.Errorf("%s must fit on one line", repoURLKey)
+			}
+			var body strings.Builder
+			for _, line := range strings.Split(strings.TrimRight(string(previous), "\r\n"), "\n") {
+				key, _, _ := strings.Cut(line, "=")
+				if strings.TrimSpace(key) != repoURLKey {
+					body.WriteString(line)
+					body.WriteByte('\n')
+				}
+			}
+			fmt.Fprintf(&body, "%s=\"%s\"\n", repoURLKey, cfg.repoURL)
+			file, err := os.CreateTemp(filepath.Dir(cfg.path), ".skillvault-config-")
+			if err != nil {
+				return err
+			}
+			defer os.Remove(file.Name())
+			_, err = file.WriteString(body.String())
+			if err := errors.Join(err, file.Close()); err != nil {
+				return err
+			}
+			return os.Rename(file.Name(), cfg.path)
+		}
+		if !os.IsNotExist(err) {
+			return err
+		}
+	}
 	var body strings.Builder
 	body.WriteString("# SkillVault Git backup configuration\n")
 	for _, setting := range [][2]string{
