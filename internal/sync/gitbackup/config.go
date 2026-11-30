@@ -173,6 +173,9 @@ func (cfg config) write(updateRepo bool) error {
 }
 
 func (cfg config) writeInitializedConfig(ctx context.Context, updateRepo bool) error {
+	if cfg.repoURL == "" {
+		return cfg.write(updateRepo)
+	}
 	origin, err := git(ctx, cfg.repoDir, "config", "--get", "remote.origin.url")
 	if err != nil {
 		return err
