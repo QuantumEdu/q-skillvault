@@ -72,7 +72,9 @@ func TestGitBackupAcrossTwoVaults(t *testing.T) {
 	run("git", nil, true, "alpha-guide.md", "--git-dir", remote, "show", "main:README.md")
 	run("git", nil, true, "skillvault-backup-", "--git-dir", remote, "ls-tree", "main:exports")
 
+	run("git", nil, true, "", "--git-dir", remote, "symbolic-ref", "HEAD", "refs/heads/missing-default")
 	skillvault(b, true, "Backup checkout:", "sync", "git", "--config", b.config, "init")
+	run("git", nil, true, "", "--git-dir", remote, "symbolic-ref", "HEAD", "refs/heads/main")
 	remoteSnapshot := filepath.Join(b.checkout, "vault.db")
 	skillvault(b, false, "pass --yes", "sync", "git", "apply", "--unified", remoteSnapshot)
 	skillvault(b, true, "Restored vault:", "sync", "git", "apply", "--unified", remoteSnapshot, "--yes")

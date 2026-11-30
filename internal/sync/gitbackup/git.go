@@ -87,6 +87,13 @@ func (cfg config) init(ctx context.Context) error {
 		return err
 	}
 	if _, err := git(ctx, cfg.repoDir, "rev-parse", "--verify", "HEAD"); err != nil {
+		// A remote can have a backup branch even when its symbolic HEAD
+		// points to a branch that was deleted or never created.
+		remoteRef := "refs/remotes/origin/" + cfg.branch
+		if _, err := git(ctx, cfg.repoDir, "show-ref", "--verify", "--quiet", remoteRef); err == nil {
+			_, err = git(ctx, cfg.repoDir, "switch", "--track", "origin/"+cfg.branch)
+			return err
+		}
 		_, err = git(ctx, cfg.repoDir, "symbolic-ref", "HEAD", "refs/heads/"+cfg.branch)
 		return err
 	}
