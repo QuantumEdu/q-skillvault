@@ -62,28 +62,30 @@ func RemapRouteTargets(body string, workflows, skills map[string]string) string 
 		document.Content[0].Kind != yaml.MappingNode {
 		return body
 	}
-	routes := document.Content[0].Content
 	changed := false
+	routes := document.Content[0].Content
 	for i := 1; i < len(routes); i += 2 {
 		route := routes[i]
-		if route.Kind != yaml.MappingNode {
+		var target RouteTarget
+		if route.Decode(&target) != nil {
 			continue
 		}
-		for j := 0; j+1 < len(route.Content); j += 2 {
-			field, value := route.Content[j], route.Content[j+1]
-			if value.Kind != yaml.ScalarNode || value.ShortTag() != "!!str" {
+		for _, field := range []struct{ key, previous, replacement string }{
+			{"workflow", target.Workflow, workflows[target.Workflow]},
+			{"skill", target.Skill, skills[target.Skill]},
+		} {
+			if field.replacement == "" || field.replacement == field.previous {
 				continue
 			}
-			var mapped string
-			switch field.Value {
-			case "workflow":
-				mapped = workflows[value.Value]
-			case "skill":
-				mapped = skills[value.Value]
+			if route.Kind == yaml.AliasNode {
+				// Keep inherited fields when giving an aliased scenario its
+				// own destination.
+				alias := &yaml.Node{Kind: yaml.AliasNode, Value: route.Value, Alias: route.Alias}
+				route.Kind, route.Tag, route.Value, route.Alias = yaml.MappingNode, "!!map", "", nil
+				route.Content = []*yaml.Node{{Kind: yaml.ScalarNode, Tag: "!!merge", Value: "<<"}, alias}
 			}
-			if mapped != "" && mapped != value.Value {
-				value.Value, changed = mapped, true
-			}
+			setRouteField(route, field.key, field.replacement)
+			changed = true
 		}
 	}
 	if changed {
@@ -92,6 +94,21 @@ func RemapRouteTargets(body string, workflows, skills map[string]string) string 
 		}
 	}
 	return body
+}
+
+func setRouteField(route *yaml.Node, key, replacement string) {
+	for i := 0; i+1 < len(route.Content); i += 2 {
+		if route.Content[i].Value == key {
+			value := route.Content[i+1]
+			value.Kind, value.Tag, value.Value = yaml.ScalarNode, "!!str", replacement
+			value.Alias, value.Content = nil, nil
+			return
+		}
+	}
+	// An explicit key takes precedence over an inherited destination.
+	route.Content = append(route.Content,
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: replacement})
 }
 
 func NewVaultImportService(

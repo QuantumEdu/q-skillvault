@@ -32,8 +32,9 @@ func TestMergedRouteResolvesWorkflowAfterSlugCollision(t *testing.T) {
 	localPath, remotePath := filepath.Join(dir, "local.db"), filepath.Join(dir, "remote.db")
 	local, remote := openTestVault(t, localPath), openTestVault(t, remotePath)
 	execTestSQL(t, local, `INSERT INTO workflows (id,name,slug) VALUES ('local-flow','Local','onboarding')`)
+	execTestSQL(t, local, `INSERT INTO workflows (id,name,slug) VALUES ('local-year','Local numeric','2026')`)
 	execTestSQL(t, remote, `
-		INSERT INTO workflows (id,name,slug) VALUES ('remote-flow','Remote','onboarding');
+		INSERT INTO workflows (id,name,slug) VALUES ('remote-flow','Remote','onboarding'),('remote-year','Remote numeric','2026');
 		INSERT INTO entries (id,title,slug,type,summary,body_optional)
 		VALUES ('route','Recruitment','recruitment','routing','Recruitment route','# Routes for the team
 recruitment:
@@ -41,7 +42,16 @@ recruitment:
   owner: talent
 training:
   skill: training-guide
-  owner: learning');`)
+  owner: learning
+annual:
+  workflow: 2026
+forwarding: &shared
+  <<: {workflow: 2026, owner: operations}
+delegation: *shared
+templates:
+  destination: &year 2026
+archiving:
+  workflow: *year');`)
 	if _, err := mergeWithRemote(ctx, localPath, remotePath, false); err != nil {
 		t.Fatal(err)
 	}
@@ -49,12 +59,17 @@ training:
 	store := db.NewStore(local)
 	service := app.NewEntryService(store.Entries, store.Projects, store.Artifacts)
 	service.SetWorkflowStore(store.Workflows)
-	result, err := service.RouteScenario(ctx, "recruitment")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Workflow == nil || result.Workflow.ID != "remote-flow" {
-		t.Fatalf("route resolved to %+v", result)
+	for scenario, workflowID := range map[string]string{
+		"recruitment": "remote-flow", "annual": "remote-year", "forwarding": "remote-year",
+		"delegation": "remote-year", "archiving": "remote-year",
+	} {
+		result, err := service.RouteScenario(ctx, scenario)
+		if err != nil {
+			t.Fatalf("route %s: %v", scenario, err)
+		}
+		if result.Workflow == nil || result.Workflow.ID != workflowID {
+			t.Fatalf("route %s resolved to %+v, want %s", scenario, result, workflowID)
+		}
 	}
 	body := vaultValue(t, localPath, "SELECT body_optional FROM entries WHERE id='route'")
 	for _, annotation := range []string{"# Routes for the team", "# imported workflow", "owner: talent", "owner: learning", "skill: training-guide"} {
