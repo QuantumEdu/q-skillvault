@@ -16,7 +16,7 @@ Store, search, and retrieve prompts, skills, workflows, decisions, project memor
 **Author:** Gabriel Magallon Sanchez - Qu@antum  
 **Repository:** [https://github.com/QuantumEdu/q-skillvault](https://github.com/QuantumEdu/q-skillvault)  
 **Codename:** Qu@ntum  
-**Version:** v3.8.0
+**Version:** v3.9.0
 
 **Status:** v3 — Workflow bridge + LifeOS taxonomy + workflow analytics + entry versioning + skill pack export + issue-to-PR factory (`line`)  
 **Versioning:** Semantic Versioning `MAJOR.MINOR.PATCH` starting at `v3.0.0` — MINOR bumps per merged feature PR, PATCH per merged fix PR, MAJOR only on breaking changes. Single source of truth: `internal/version/version.go`.  
@@ -26,6 +26,12 @@ Store, search, and retrieve prompts, skills, workflows, decisions, project memor
 **License:** [MIT](LICENSE)
 
 ---
+
+## v3.9.0: native Git backups and local artifact recovery
+
+- `skillvault sync git` now runs natively in Go and accepts the existing Python backup config and repository layout.
+- `skillvault sync git snapshot --include-objects --no-push` creates a local database and attachment bundle. It neither commits nor pushes, and the bundle is not encrypted.
+- Restore from a matching pair with `skillvault sync git apply --unified <bundle>/vault.db --objects <bundle>/vault.objects.zip --yes`.
 
 ## v3.8.0: standalone memory foundations
 

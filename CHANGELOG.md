@@ -4,14 +4,25 @@ All notable changes to SkillVault Qu@ntum are documented here.
 
 ## Unreleased
 
+## v3.9.0 — Native Git Backup & Local Artifact Recovery
+
+**2026-12-03**
+
 ### Added
 - Optional `skillvault sync git snapshot --include-objects --no-push` writes a local, timestamped bundle containing the SQLite snapshot and verified artifact files in `vault.objects.zip`; supply this matching archive with `apply --objects`. Archives are unencrypted and never staged or pushed by the command, nor merged by `sync`.
 - `skillvault sync git` ports `tools/skillvault-sync/skillvault_sync.py` to the Go binary. It provides `status`, `init`, `pull`, `snapshot`, `unify`, `apply` and `sync`, reads the existing `config.env` keys, and writes the same backup repository layout (`vault.db`, `data/`, `README.md`, `exports/`).
 - The merge covers projects, entries, tags, links, series, workflows and steps, runs, artifacts metadata, entry versions and embeddings. Last-Write-Wins compares `updated_at` as UTC instants, local records win ties, and slug collisions get an `-import-<hash>` suffix. Older backups are migrated before merging.
 
+### Fixed
+- The post-v3.8.0 audit tightened export permissions and credential checks, preserved import references and export symlinks, and corrected series resolution, workflow failure handling, and legacy Python timestamp comparisons ([PR #111](https://github.com/QuantumEdu/q-skillvault/pull/111)).
+
 ### Compatibility
 - Python and Go can share one backup repository during the transition. The Python script remains available.
 - Dated exports use `skillvault-backup-<YYYYMMDD-HHMMSS.nanoseconds>.json`, and failed pushes keep the local commit for retry.
+
+- Git sync still backs up SQLite snapshots and uses timestamp-based merges; encrypted record-level synchronization is not included.
+- The object bundle requires the default `SKILLVAULT_HOME/vault.db` layout and verifies size and SHA-256 before restore. Keep the two files together in protected storage and pause other vault writers before applying.
+- If upgrading from v3.6.0 or v3.7.x, back up first. Normal vault open applies migrations 014–015, and older binaries cannot read portable export schema v4. Existing v1–v3 exports can still be imported.
 
 ## v3.8.0 — Independent Memory Integrity & Native Session Continuity
 
