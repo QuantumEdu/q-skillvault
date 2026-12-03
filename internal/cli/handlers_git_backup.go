@@ -12,7 +12,7 @@ import (
 
 // RunGitBackup executes the Git backup CLI without initializing the active vault.
 func RunGitBackup(ctx context.Context, out io.Writer, args []string) error {
-	opts := gitbackup.Options{DefaultDB: dbPath()}
+	opts := gitbackup.Options{DefaultDB: dbPath(), VaultHome: vaultDir()}
 	// Accept the legacy global configuration flag both before and after the action.
 	if len(args) > 0 && (args[0] == "--config" || args[0] == "-c") {
 		if len(args) < 2 {
@@ -36,12 +36,16 @@ func RunGitBackup(ctx context.Context, out io.Writer, args []string) error {
 	case "status", "pull":
 	case "init":
 		flags.StringVar(&opts.Repo, "repo", "", "URL or path of the backup Git repository")
-	case "snapshot", "sync":
+	case "snapshot":
+		flags.BoolVar(&opts.IncludeObjects, "include-objects", false, "write a local database and referenced artifact archive bundle")
+		fallthrough
+	case "sync":
 		flags.StringVar(&opts.Note, "note", "", "note for the snapshot commit")
 		flags.BoolVar(&opts.NoPush, "no-push", false, "write the snapshot and catalog locally")
 	case "unify":
 		flags.StringVar(&opts.Output, "out", "", "path for the merged database")
 	case "apply":
+		flags.StringVar(&opts.Objects, "objects", "", "matching vault.objects.zip archive to restore")
 		flags.StringVar(&opts.Source, "unified", "", "database to restore")
 		flags.BoolVar(&opts.Yes, "yes", false, "confirm replacing the active vault")
 		flags.BoolVar(&opts.Yes, "y", false, "confirm replacing the active vault")
