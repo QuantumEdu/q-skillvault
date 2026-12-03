@@ -312,6 +312,25 @@ cmd/skillvault/
 
 ---
 
+### Back up artifact files locally
+
+The default snapshot and bidirectional `sync git` copy artifact metadata, not
+file contents. To keep the files referenced by a snapshot, explicitly opt in:
+
+```sh
+skillvault sync git snapshot --include-objects --no-push
+skillvault sync git apply --unified <bundle>/vault.db --objects <bundle>/vault.objects.zip --yes
+```
+
+The command prints the bundle directory under `SKILLVAULT_HOME/exports`. Use
+both files from the same bundle. The commands verify each object's
+stored SHA-256 and size; missing files abort creation, and restore refuses to
+overwrite a conflicting local file. Stop other vault writers while restoring.
+The archive is **not encrypted** and the command requires `--no-push`; it
+leaves the Git checkout untouched. Store the bundle in protected storage and
+do not manually commit it to a shared remote. This mode requires the normal
+`SKILLVAULT_HOME/vault.db` layout. Later snapshots produce separate bundles.
+
 ## q-secrets integration (optional)
 
 SkillVault can run [q-secrets](https://github.com/QuantumEdu/q-secrets) as a subprogram for local encrypted secret management.

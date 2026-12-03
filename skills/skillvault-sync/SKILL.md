@@ -74,7 +74,14 @@ bidireccional.
 - El repositorio contiene `vault.db`, `data/projects.json`, `data/entries.json`,
   `data/entries/*.md`, el catálogo en `README.md` y los JSON fechados en
   `exports/`. El respaldo incluye los metadatos de artefactos en SQLite.
-  Conserva los archivos de artefactos del directorio `objects/` por separado.
+  El respaldo habitual no incluye los archivos de `objects/`. Usa
+  `snapshot --include-objects --no-push` para guardar localmente un
+  paquete bajo `SKILLVAULT_HOME/exports` con `vault.db` y `vault.objects.zip`.
+  Usa la ruta que imprime el comando para restaurarlos juntos con
+  `apply --unified <paquete>/vault.db --objects <paquete>/vault.objects.zip --yes`.
+  El ZIP no está cifrado; `--no-push` es obligatorio y no se crea un commit.
+  Guarda el paquete en almacenamiento protegido. El clon Git no cambia y los
+  objetos no se fusionan con `sync`.
 - Antes de modificar una bóveda existente, la sincronización o restauración
   guarda `exports/pre-apply-backup-<fecha>.db` junto a la bóveda. Para restaurarla,
   usa `apply --unified <respaldo> --yes`. Pausa las escrituras de otros clientes

@@ -5,6 +5,7 @@ All notable changes to SkillVault Qu@ntum are documented here.
 ## Unreleased
 
 ### Added
+- Optional `skillvault sync git snapshot --include-objects --no-push` writes a local, timestamped bundle containing the SQLite snapshot and verified artifact files in `vault.objects.zip`; supply this matching archive with `apply --objects`. Archives are unencrypted and never staged or pushed by the command, nor merged by `sync`.
 - `skillvault sync git` ports `tools/skillvault-sync/skillvault_sync.py` to the Go binary. It provides `status`, `init`, `pull`, `snapshot`, `unify`, `apply` and `sync`, reads the existing `config.env` keys, and writes the same backup repository layout (`vault.db`, `data/`, `README.md`, `exports/`).
 - The merge covers projects, entries, tags, links, series, workflows and steps, runs, artifacts metadata, entry versions and embeddings. Last-Write-Wins compares `updated_at` as UTC instants, local records win ties, and slug collisions get an `-import-<hash>` suffix. Older backups are migrated before merging.
 

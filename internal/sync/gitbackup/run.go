@@ -12,7 +12,8 @@ import (
 // Options describes a Git backup operation independently of CLI parsing.
 type Options struct {
 	Action, Config, DefaultDB, Repo, Note, Output, Source string
-	NoPush, Yes                                           bool
+	VaultHome, Objects                                    string
+	NoPush, Yes, IncludeObjects                           bool
 }
 
 // Run executes a backup operation with the existing skillvault-sync configuration.
@@ -22,6 +23,32 @@ func Run(ctx context.Context, out io.Writer, opts Options) error {
 		return err
 	}
 	remoteDB := filepath.Join(cfg.repoDir, "vault.db")
+	if opts.IncludeObjects && !opts.NoPush {
+		return errors.New("--include-objects requires --no-push: artifact archives are not encrypted")
+	}
+	if opts.IncludeObjects || opts.Objects != "" {
+		home, err := filepath.Abs(opts.VaultHome)
+		if err != nil {
+			return err
+		}
+		if cfg.dbPath != filepath.Join(home, "vault.db") {
+			return errors.New("artifact backup requires the database to be vault.db in SKILLVAULT_HOME; check SKILLVAULT_DB_PATH")
+		}
+		opts.VaultHome = home
+	}
+	if opts.IncludeObjects {
+		if opts.Action != "snapshot" {
+			return errors.New("--include-objects is only supported by snapshot")
+		}
+		if opts.Note != "" {
+			return errors.New("--note is only supported for Git snapshots, not local artifact bundles")
+		}
+		path, err := writeObjectSnapshot(ctx, cfg.dbPath, opts.VaultHome)
+		if err == nil {
+			fmt.Fprintln(out, "Object snapshot:", path)
+		}
+		return err
+	}
 	switch opts.Action {
 	case "status":
 		return cfg.status(ctx, out, remoteDB)
@@ -37,6 +64,24 @@ func Run(ctx context.Context, out io.Writer, opts Options) error {
 	case "apply":
 		if !opts.Yes {
 			return errors.New("apply replaces the active vault contents; pass --yes to confirm")
+		}
+		if opts.Objects != "" {
+			source, cleanup, err := stageObjectDatabase(opts.Source, cfg.dbPath)
+			if err != nil {
+				return err
+			}
+			defer cleanup()
+			finish, err := restoreObjects(ctx, source, opts.Objects, opts.VaultHome)
+			if err != nil {
+				return err
+			}
+			backup, err := restore(ctx, cfg.dbPath, source)
+			printBackup(out, backup)
+			err = errors.Join(err, finish(err == nil))
+			if err == nil {
+				fmt.Fprintln(out, "Restored vault and objects:", cfg.dbPath)
+			}
+			return err
 		}
 		backup, err := restore(ctx, cfg.dbPath, opts.Source)
 		printBackup(out, backup)
