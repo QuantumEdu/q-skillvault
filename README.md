@@ -13,12 +13,12 @@ Store, search, and retrieve prompts, skills, workflows, decisions, project memor
  |_____/       |_|
 ```
 
-**Author:** Gabriel Magallon Sanchez - Qu@antum  
+**Author:** Gabriel Magallon Sanchez - Qu@ntum  
 **Repository:** [https://github.com/QuantumEdu/q-skillvault](https://github.com/QuantumEdu/q-skillvault)  
 **Codename:** Qu@ntum  
 **Version:** v3.9.0
 
-**Status:** v3 — Workflow bridge + LifeOS taxonomy + workflow analytics + entry versioning + skill pack export + issue-to-PR factory (`line`)  
+**Status:** v3 — Workflow bridge + LifeOS taxonomy + workflow analytics + entry versioning + skill pack export + issue-to-PR factory (`line`) + standalone episodic memory (`skillvault mem`, `checkpoint`/`resume`) + native Go Git backups (`skillvault sync git`)  
 **Versioning:** Semantic Versioning `MAJOR.MINOR.PATCH` starting at `v3.0.0` — MINOR bumps per merged feature PR, PATCH per merged fix PR, MAJOR only on breaking changes. Single source of truth: `internal/version/version.go`.  
 **Binary size:** varies by platform and build flags
 **Dependencies:** Pure-Go SQLite, Bubble Tea, GitHub and S3 clients, OAuth2, and YAML.
@@ -69,6 +69,8 @@ SkillVault is a local knowledge and workflow layer for humans and AI agents:
 - Route natural scenarios to the right workflow or skill with `skillvault route <scenario>`.
 - Run workflows from the CLI or via MCP with structured JSON-RPC-compatible output.
 - Serve agent tools over MCP (`run_workflow`, `route_scenario`, search, context, graph, artifacts, and more).
+- Keep standalone episodic project memory with `skillvault mem save/search/get/timeline/context` and resume work across sessions with `skillvault mem checkpoint` / `mem resume`, using Engram-compatible persistence without an Engram runtime dependency.
+- Back up, merge, and restore the vault with native Go Git synchronization (`skillvault sync git`), including local database and attachment bundles.
 - Run the sibling **`line`** factory for one GitHub issue (`plan` → `build` → `review` → `wait_ci` → `ready`, with `repair` on CI failure). See [`docs/line.md`](docs/line.md).
 
 ---
@@ -247,7 +249,7 @@ DB decides. Disk remembers. Qu@ntum delivers.
 ```
 cmd/skillvault/
 ├── internal/cli/         # 25+ CLI commands (stdlib, no Cobra)
-├── internal/mcp/         # 24 MCP tools over stdio JSON-RPC 2.0
+├── internal/mcp/         # 42 MCP tools (47 with --compat-engram) over stdio JSON-RPC 2.0
 ├── internal/api/         # HTTP API (local only)
 ├── internal/app/         # Use cases: save, search, context, session, refs, memory, pipeline
 ├── internal/domain/      # Pure entities + validators
@@ -461,7 +463,7 @@ For full documentation, see [`docs/telemetry.md`](docs/telemetry.md).
 
 ---
 
-## MCP Tools (39 default, 44 engram-compat)
+## MCP Tools (42 default, 47 engram-compat)
 
 For AI agents (Claude Code, OpenCode, Antigravity, Pi, Codex):
 
@@ -473,6 +475,7 @@ For AI agents (Claude Code, OpenCode, Antigravity, Pi, Codex):
 | `save_artifact` | Save long AI output as file-backed artifact with metadata |
 | `save_result` | Save an AI prompt result as a vault entry |
 | `get_context` | Compile agent-ready context pack (7 modes) |
+| `save_series` | Create a series from ordered entry IDs or slugs |
 | `compose_series` | Get ordered entries in a series |
 | `render_workflow` | Get workflow steps as ordered checklist |
 | `session_wrap` | Create session entry with decisions, pending items, learnings |
@@ -506,6 +509,8 @@ For AI agents (Claude Code, OpenCode, Antigravity, Pi, Codex):
 | `vault_mem_get` | Retrieve full observation details by ID or slug |
 | `vault_mem_timeline` | Retrieve chronological sibling observations before and after target ID |
 | `vault_mem_context` | Compile agent-ready project context pack from active memories |
+| `vault_session_checkpoint` | Save an explicit project/session/producer-agent checkpoint atomically; `operation_id` required |
+| `vault_session_resume` | Read a bounded checkpoint for an explicit project/session/producer-agent; no global fallback |
 
 ### Engram Drop-in Compatibility Mode (`--compat-engram`)
 
@@ -772,12 +777,14 @@ Test pyramid:
 | Quality signal detectors (loop, stall, streak, token) | ✅ Active |
 | Link bookmarks & quick paste (`skillvault link`) | ✅ Active |
 | Instruction recipes & vars interpolation (`skillvault cmd`) | ✅ Active |
-| Bidirectional sync & merge (`skillvault sync git`) | ✅ Active |
+| Bidirectional sync & merge, native Go Git backups (`skillvault sync git`) | ✅ Active |
+| Standalone episodic memory (`skillvault mem save/search/get/timeline/context`) | ✅ Active |
+| Session continuity (`skillvault mem checkpoint` / `mem resume`, MCP `vault_session_checkpoint` / `vault_session_resume`) | ✅ Active |
 
 ---
 
 ## Author & License
 
-**Author:** Gabriel Magallon Sanchez - Qu@antum  
+**Author:** Gabriel Magallon Sanchez - Qu@ntum  
 **Organization:** [QuantumEdu](https://github.com/QuantumEdu)  
-**License:** [MIT](LICENSE) — Copyright (c) 2026 Gabriel Magallon Sanchez - Qu@antum. All rights reserved.
+**License:** [MIT](LICENSE) — Copyright (c) 2026 Gabriel Magallon Sanchez - Qu@ntum. All rights reserved.
